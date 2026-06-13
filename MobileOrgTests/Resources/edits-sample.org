@@ -1,0 +1,6 @@
+* F(edit:todo) [[id:abc123][Buy milk]]
+** Old value
+TODO
+** New value
+DONE
+** End of edit

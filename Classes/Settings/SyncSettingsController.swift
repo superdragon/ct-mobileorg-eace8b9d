@@ -46,7 +46,7 @@ class SyncSettingsController: UITableViewController {
   }
   
   override func numberOfSections(in tableView: UITableView) -> Int {
-    return 2;
+    return 3;
   }
   
     override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
@@ -60,12 +60,15 @@ class SyncSettingsController: UITableViewController {
             case ServerModeICloud: return 0
             default: return 0
             }
+        case 2: // sync options (auto-sync toggle + last synced)
+            return 2
         default:
             return 0
         }
     }
   
   override func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String {
+    if section == 2 { return "Sync" }
     return ""
   }
   
@@ -111,6 +114,27 @@ class SyncSettingsController: UITableViewController {
         }
         return cell
       
+    } else if indexPath.section == 2 { // sync options
+
+      if indexPath.row == 0 {
+        // Auto-sync toggle. Built in code (no storyboard prototype) to avoid
+        // storyboard surgery.
+        let cell = UITableViewCell(style: .default, reuseIdentifier: "AutoSyncCell")
+        cell.textLabel?.text = "Auto-sync"
+        cell.selectionStyle = .none
+        let toggle = UISwitch()
+        toggle.isOn = Settings.instance().autoSync
+        toggle.addTarget(self, action: #selector(autoSyncToggled(_:)), for: .valueChanged)
+        cell.accessoryView = toggle
+        return cell
+      } else {
+        let cell = UITableViewCell(style: .value1, reuseIdentifier: "LastSyncCell")
+        cell.textLabel?.text = "Last synced"
+        cell.detailTextLabel?.text = self.lastSyncedDisplayString()
+        cell.selectionStyle = .none
+        return cell
+      }
+
     } else { // second section
 
       if (Settings.instance().serverMode == ServerModeWebDav) { // webdav is selected
@@ -260,6 +284,18 @@ class SyncSettingsController: UITableViewController {
     self.tableView.reloadData()
   }
   
+  @objc func autoSyncToggled(_ sender: UISwitch) {
+    Settings.instance().autoSync = sender.isOn
+  }
+
+  private func lastSyncedDisplayString() -> String {
+    guard let date = Settings.instance().lastSync else { return "Never" }
+    let formatter = DateFormatter()
+    formatter.dateStyle = .medium
+    formatter.timeStyle = .short
+    return formatter.string(from: date)
+  }
+
   func resetAppData() {
     SessionManager.instance().reset()
     AppInstance().searchController.reset()

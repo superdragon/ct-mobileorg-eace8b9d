@@ -61,8 +61,10 @@ typedef enum {
     LaunchTab launchTab;
 
     NSString *dropboxIndex;
-    
+
     NSString *encryptionPassword;
+
+    BOOL autoSync;
 }
 
 @property (nonatomic, copy, nullable) NSURL *indexUrl;
@@ -79,6 +81,10 @@ typedef enum {
 @property (nonatomic) LaunchTab launchTab;
 @property (nonatomic, copy, nullable) NSString *dropboxIndex;
 @property (nonatomic, copy, nullable) NSString *encryptionPassword;
+
+// When YES, the app syncs automatically on foreground and when network is
+// restored (guarded by the SyncManager single-flight). Defaults to YES.
+@property (nonatomic) BOOL autoSync;
 
 + (nonnull Settings*)instance;
 - (void)resetPrimaryTagsAndTodoStates;

@@ -41,6 +41,8 @@
 - (bool)isTopmostOutline;
 - (void)onSync;
 - (void)onSyncComplete;
+- (void)onSyncDone;
+- (void)updateSyncButtonState;
 - (void)clearHelpWindows;
 - (void)updateHelpWindows;
 @end
@@ -99,6 +101,10 @@
     if ([self.nodes count] > 0) {
         [[self tableView] scrollToRowAtIndexPath:[NSIndexPath indexPathForRow:0 inSection:0] atScrollPosition:UITableViewScrollPositionTop animated:NO];
     }
+    // Disable immediately for responsive UX. The real reentrancy guard lives in
+    // SyncManager; this just stops the button looking tappable mid-sync. It is
+    // restored when the SyncDone notification arrives (success or failure).
+    syncButton.enabled = NO;
     [[SyncManager instance] sync];
     [self clearHelpWindows];
 }
@@ -106,6 +112,20 @@
 - (void)onSyncComplete {
     [self setRoot:RootNode()];
     [self refreshData];
+}
+
+- (void)onSyncDone {
+    // Sync ended (whether it succeeded or was aborted) -- restore the button.
+    [self updateSyncButtonState];
+}
+
+- (void)updateSyncButtonState {
+    BOOL enabled = hasConnectivity
+        && [[Settings instance] isConfiguredProperly]
+        && ![[SyncManager instance] isSyncing];
+    dispatch_async(dispatch_get_main_queue(), ^{
+        self->syncButton.enabled = enabled;
+    });
 }
 
 - (void)goHome {
@@ -237,11 +257,7 @@
 - (void)setHasConnectivity:(bool)flag {
     hasConnectivity = flag;
 
-    if (hasConnectivity && [[Settings instance] isConfiguredProperly]) {
-        syncButton.enabled = YES;
-    } else {
-        syncButton.enabled = NO;
-    }
+    [self updateSyncButtonState];
 
     [self updateHelpWindows];
 }
@@ -363,6 +379,13 @@
                                                      name:@"SyncComplete"
                                                    object:nil];
 
+        // SyncDone fires on both success and failure -- used to restore the
+        // sync button state once a sync is no longer in flight.
+        [[NSNotificationCenter defaultCenter] addObserver:self
+                                                 selector:@selector(onSyncDone)
+                                                     name:@"SyncDone"
+                                                   object:nil];
+
         pressSyncView = [[UIImageView alloc] initWithImage:[UIImage imageNamed:@"press-sync.png"]];
         pleaseConfigureView = [[UIImageView alloc] initWithImage:[UIImage imageNamed:@"please-configure.png"]];
         offlineCantSyncView = [[UIImageView alloc] initWithImage:[UIImage imageNamed:@"cant-sync-offline.png"]];
@@ -396,11 +419,7 @@
                                                      name:UIDeviceOrientationDidChangeNotification object:nil];
 
         // Enable/disable sync button if appropriate
-        if (hasConnectivity && [[Settings instance] isConfiguredProperly]) {
-            syncButton.enabled = YES;
-        } else {
-            syncButton.enabled = NO;
-        }
+        [self updateSyncButtonState];
 
         [self layoutHelpWindows];
         [self updateHelpWindows];
@@ -506,6 +525,9 @@
     if ([self isTopmostOutline]) {
         [[NSNotificationCenter defaultCenter] removeObserver:self
                                                         name:@"SyncComplete"
+                                                      object:nil];
+        [[NSNotificationCenter defaultCenter] removeObserver:self
+                                                        name:@"SyncDone"
                                                       object:nil];
     }
 }

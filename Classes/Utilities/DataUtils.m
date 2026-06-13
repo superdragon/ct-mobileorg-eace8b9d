@@ -643,6 +643,54 @@ void DeleteNotes() {
     Save();
 }
 
+void DeleteNote(Note *note) {
+
+    NSManagedObjectContext *managedObjectContext;
+
+    // Get our managedObjectContext
+    managedObjectContext = PersistenceStack.shared.moc;
+
+    [managedObjectContext deleteObject:note];
+
+    Save();
+}
+
+void DeleteServerNotes() {
+
+    NSFetchRequest         *request;
+    NSEntityDescription    *entity;
+    NSPredicate            *predicate;
+    NSArray                *results;
+    NSError                *error;
+    NSManagedObjectContext *managedObjectContext;
+
+    // Get our managedObjectContext
+    managedObjectContext = PersistenceStack.shared.moc;
+
+    // Initialize a request
+    request = [NSFetchRequest new];
+
+    // We are looking for a Note
+    entity  = [NSEntityDescription entityForName:@"Note"
+                          inManagedObjectContext:managedObjectContext];
+    [request setEntity:entity];
+
+    // Only server-originated notes; leave locally-modified notes untouched
+    predicate = [NSPredicate predicateWithFormat:@"(locallyModified == 0)"];
+    [request setPredicate:predicate];
+
+    // Perform the query
+    results = [managedObjectContext executeFetchRequest:request error:&error];
+
+    // Delete the notes
+    for (Note *note in results) {
+        [managedObjectContext deleteObject:note];
+    }
+
+    // Save
+    Save();
+}
+
 bool LocalNoteWithModifications(NSString *noteId) {
     NSManagedObjectContext *managedObjectContext;
     managedObjectContext = PersistenceStack.shared.moc;

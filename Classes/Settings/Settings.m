@@ -49,6 +49,7 @@ static NSString *kServerModeKey      = @"ServerMode";
 static NSString *kLaunchTabKey       = @"LaunchTab";
 static NSString *kDropboxIndexKey    = @"DropboxIndex";
 static NSString *kEncryptionPassKey  = @"EncryptionPassword";
+static NSString *kAutoSyncKey         = @"AutoSync";
 
 @implementation Settings
 
@@ -66,6 +67,7 @@ static NSString *kEncryptionPassKey  = @"EncryptionPassword";
 @synthesize launchTab;
 @synthesize dropboxIndex;
 @synthesize encryptionPassword;
+@synthesize autoSync;
 
 + (Settings*)instance {
     @synchronized(self) {
@@ -138,6 +140,14 @@ static NSString *kEncryptionPassKey  = @"EncryptionPassword";
 
         if (!dropboxIndex || [dropboxIndex compare:@""] == NSOrderedSame) {
             dropboxIndex = @"index.org";
+        }
+
+        // Auto-sync defaults to ON. boolForKey returns NO for a missing key, so
+        // distinguish "never set" (fresh install -> YES) from an explicit NO.
+        if ([[NSUserDefaults standardUserDefaults] objectForKey:kAutoSyncKey] == nil) {
+            autoSync = YES;
+        } else {
+            autoSync = [[NSUserDefaults standardUserDefaults] boolForKey:kAutoSyncKey];
         }
     }
     return self;
@@ -310,6 +320,12 @@ static NSString *kEncryptionPassKey  = @"EncryptionPassword";
 - (void)setDropboxIndex:(NSString*)anIndex {
     dropboxIndex = [anIndex copy];
     [[NSUserDefaults standardUserDefaults] setObject:anIndex forKey:kDropboxIndexKey];
+    [[NSUserDefaults standardUserDefaults] synchronize];
+}
+
+- (void)setAutoSync:(BOOL)flag {
+    autoSync = flag;
+    [[NSUserDefaults standardUserDefaults] setBool:autoSync forKey:kAutoSyncKey];
     [[NSUserDefaults standardUserDefaults] synchronize];
 }
 

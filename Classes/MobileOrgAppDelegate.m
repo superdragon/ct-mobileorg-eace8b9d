@@ -33,10 +33,12 @@ __asm__(".weak_reference _OBJC_CLASS_$_NSURL");
 #import "Reachability.h"
 #import "SessionManager.h"
 #import "Settings.h"
+#import "SyncManager.h"
 #import "MobileOrg-Swift.h"
 
 @interface MobileOrgAppDelegate(private)
 - (void)updateInterfaceWithReachability:(Reachability*)curReach;
+- (void)triggerAutoSyncIfAppropriate;
 @end
 
 @implementation MobileOrgAppDelegate
@@ -88,6 +90,11 @@ __asm__(".weak_reference _OBJC_CLASS_$_NSURL");
         [[self tabBarController] setSelectedIndex:1]; // Capture!!
         [[self noteListViewController] addNote];
     }
+
+    // Sync automatically when the app comes to the foreground, if enabled and
+    // configured. Guarded by SyncManager's single-flight, so this never collides
+    // with a manual tap or a network-restore trigger.
+    [self triggerAutoSyncIfAppropriate];
 }
 
 /**
@@ -187,7 +194,25 @@ __asm__(".weak_reference _OBJC_CLASS_$_NSURL");
             [[self rootOutlineController] setHasConnectivity:NO];
         } else {
             [[self rootOutlineController] setHasConnectivity:YES];
+            // Network just became reachable. Auto-sync if appropriate. Restrict
+            // to when the app is already active so the launch-time reachability
+            // callback doesn't double up with applicationDidBecomeActive: (the
+            // single-flight guard would coalesce it anyway, this just avoids the
+            // wasted pass).
+            if ([UIApplication sharedApplication].applicationState == UIApplicationStateActive) {
+                [self triggerAutoSyncIfAppropriate];
+            }
         }
+    }
+}
+
+- (void)triggerAutoSyncIfAppropriate {
+    BOOL online = [internetReach currentReachabilityStatus] != NotReachable;
+    if ([[Settings instance] autoSync]
+        && [[Settings instance] isConfiguredProperly]
+        && online
+        && ![[SyncManager instance] isSyncing]) {
+        [[SyncManager instance] sync];
     }
 }
 

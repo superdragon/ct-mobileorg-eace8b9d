@@ -17,6 +17,11 @@
 		5420E7C9234D15F20008ADAC /* CloudTransferManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5420E7C8234D15F20008ADAC /* CloudTransferManager.swift */; };
 		5420E7CD234FB4150008ADAC /* UIAlertController+MobileOrg.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5420E7CC234FB4150008ADAC /* UIAlertController+MobileOrg.swift */; };
 		5420E7D1234FC7AA0008ADAC /* CloudTransferManagerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5420E7D0234FC7AA0008ADAC /* CloudTransferManagerTests.swift */; };
+		FCE5BF010000000000000001 /* SyncManagerConcurrencyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FCE5FA010000000000000001 /* SyncManagerConcurrencyTests.swift */; };
+		FCE5BF010000000000000002 /* MockTransferManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = FCE5FA010000000000000002 /* MockTransferManager.swift */; };
+		FCE5BF010000000000000003 /* DataUtilsDeletionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FCE5FA010000000000000003 /* DataUtilsDeletionTests.swift */; };
+		FCE5BF010000000000000004 /* EditsFileParserTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FCE5FA010000000000000004 /* EditsFileParserTests.swift */; };
+		FCE5BF010000000000000005 /* edits-sample.org in Resources */ = {isa = PBXBuildFile; fileRef = FCE5FA010000000000000005 /* edits-sample.org */; };
 		5459EDBF25288F44001A77EA /* SwiftyDropbox in Frameworks */ = {isa = PBXBuildFile; productRef = 5459EDBE25288F44001A77EA /* SwiftyDropbox */; };
 		549D4BC72417D27900039E1E /* PreviewViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 549D4BC62417D27900039E1E /* PreviewViewController.swift */; };
 		54CD6301234BC02D00D485E1 /* UIColor+MobileOrg.swift in Sources */ = {isa = PBXBuildFile; fileRef = 54CD6300234BC02D00D485E1 /* UIColor+MobileOrg.swift */; };
@@ -148,6 +153,11 @@
 		5420E7C8234D15F20008ADAC /* CloudTransferManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudTransferManager.swift; sourceTree = "<group>"; };
 		5420E7CC234FB4150008ADAC /* UIAlertController+MobileOrg.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "UIAlertController+MobileOrg.swift"; sourceTree = "<group>"; };
 		5420E7D0234FC7AA0008ADAC /* CloudTransferManagerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudTransferManagerTests.swift; sourceTree = "<group>"; };
+		FCE5FA010000000000000001 /* SyncManagerConcurrencyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncManagerConcurrencyTests.swift; sourceTree = "<group>"; };
+		FCE5FA010000000000000002 /* MockTransferManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MockTransferManager.swift; sourceTree = "<group>"; };
+		FCE5FA010000000000000003 /* DataUtilsDeletionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DataUtilsDeletionTests.swift; sourceTree = "<group>"; };
+		FCE5FA010000000000000004 /* EditsFileParserTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditsFileParserTests.swift; sourceTree = "<group>"; };
+		FCE5FA010000000000000005 /* edits-sample.org */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = edits-sample.org; sourceTree = "<group>"; };
 		549D4BC62417D27900039E1E /* PreviewViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreviewViewController.swift; sourceTree = "<group>"; };
 		549D4BC82417F0D900039E1E /* Global.shared.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Global.shared.xcconfig; sourceTree = "<group>"; };
 		54CD6300234BC02D00D485E1 /* UIColor+MobileOrg.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "UIColor+MobileOrg.swift"; sourceTree = "<group>"; };
@@ -417,6 +427,8 @@
 			isa = PBXGroup;
 			children = (
 				5420E7CF234FC75E0008ADAC /* iCloud */,
+				FCE5FA010000000000000001 /* SyncManagerConcurrencyTests.swift */,
+				FCE5FA010000000000000002 /* MockTransferManager.swift */,
 			);
 			path = Sync;
 			sourceTree = "<group>";
@@ -466,6 +478,8 @@
 				749CCE7B1E084F6A00DE4648 /* OrgfileParserTests.swift */,
 				7419FA531E20DAC900F0EA45 /* SettingsTest.swift */,
 				744787DF1EB265A700631BA2 /* WebDavTests.swift */,
+				FCE5FA010000000000000003 /* DataUtilsDeletionTests.swift */,
+				FCE5FA010000000000000004 /* EditsFileParserTests.swift */,
 			);
 			path = MobileOrgTests;
 			sourceTree = "<group>";
@@ -478,6 +492,7 @@
 				749CCE841E0AE23900DE4648 /* TodoList.org */,
 				749CCE861E0AE96300DE4648 /* index.org */,
 				749CCE7E1E08557800DE4648 /* headingskip.org */,
+				FCE5FA010000000000000005 /* edits-sample.org */,
 			);
 			path = Resources;
 			sourceTree = "<group>";
@@ -902,6 +917,7 @@
 				749CCE851E0AE23900DE4648 /* TodoList.org in Resources */,
 				749CCE7F1E08557800DE4648 /* headingskip.org in Resources */,
 				749CCE871E0AE96300DE4648 /* index.org in Resources */,
+				FCE5BF010000000000000005 /* edits-sample.org in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1003,6 +1019,10 @@
 				7419FA541E20DACA00F0EA45 /* SettingsTest.swift in Sources */,
 				747BF9A31DFD738E00E800FB /* NodeTests.m in Sources */,
 				744787E01EB265A700631BA2 /* WebDavTests.swift in Sources */,
+				FCE5BF010000000000000001 /* SyncManagerConcurrencyTests.swift in Sources */,
+				FCE5BF010000000000000002 /* MockTransferManager.swift in Sources */,
+				FCE5BF010000000000000003 /* DataUtilsDeletionTests.swift in Sources */,
+				FCE5BF010000000000000004 /* EditsFileParserTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

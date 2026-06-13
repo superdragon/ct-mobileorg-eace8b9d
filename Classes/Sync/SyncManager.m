@@ -88,11 +88,19 @@ static SyncManager *gInstance = NULL;
         editsFileParser = [EditsFileParser new];
         [editsFileParser setDelegate:self];
         changedEditsFile = false;
+        running = NO;
+        resyncRequested = NO;
+        pushedEditActionIDs = [NSMutableArray new];
+        pushedNoteIDs = [NSMutableArray new];
     }
     return self;
 }
 
 - (TransferManager*)transferManager {
+    // Test seam: a mock can be injected to drive the state machine offline.
+    if (self.injectedTransferManager) {
+        return self.injectedTransferManager;
+    }
     switch ([[Settings instance] serverMode]) {
         case ServerModeWebDav:
             return (TransferManager *)[WebDavTransferManager instance];
@@ -114,19 +122,55 @@ static SyncManager *gInstance = NULL;
 // - Apply edits
 //
 - (void)sync {
+    @synchronized(self) {
+        // Single-flight guard. If a sync is already running, remember that
+        // another pass is wanted and return; the running sync will kick it
+        // off when it finishes (coalesce). This is the real protection against
+        // reentrancy from repeated taps, auto-sync, and foreground triggers,
+        // and it is correct on any thread (WebDAV completes on a background
+        // queue, iCloud/Dropbox on main).
+        if (running) {
+            resyncRequested = YES;
+            return;
+        }
+        running = YES;
+        resyncRequested = NO;
+        currentState = SyncManagerTransferStateIdle;
+    }
+
     [[StatusViewController instance] show];
 
     [self syncLocalChanges];
 }
 
+- (BOOL)isSyncing {
+    @synchronized(self) {
+        return running;
+    }
+}
+
 - (void)abort {
     [[self transferManager] abort];
+
+    @synchronized(self) {
+        running = NO;
+        currentState = SyncManagerTransferStateIdle;
+        // Deliberately do NOT auto-restart on abort: a persistent failure
+        // would otherwise loop forever. The next manual or auto trigger retries.
+        resyncRequested = NO;
+    }
+
+    // Tell listeners (e.g. the sync button) that the sync ended, success or not.
+    [[NSNotificationCenter defaultCenter] postNotificationName:@"SyncDone" object:nil];
     [[StatusViewController instance] hide];
 }
 
 - (void)syncDone {
     [[StatusViewController instance] setActivityMessage:@"Done"];
     [[StatusViewController instance] setActionMessage:@""];
+
+    // Record the successful sync time for the "Last synced" display.
+    [[Settings instance] setLastSync:[NSDate date]];
 
     // TODO: Rebuild the AllTags of Settings by walking the tree
     // Perhaps add a deferSync:bool to the args, so we can do it without that overhead
@@ -137,8 +181,27 @@ static SyncManager *gInstance = NULL;
         [[AppInstance() searchController] reset];
     });
 
+    // Clear running state BEFORE posting SyncDone so that synchronous observers
+    // (e.g. the sync button) correctly see isSyncing == NO and re-enable.
+    BOOL shouldResync = NO;
+    @synchronized(self) {
+        running = NO;
+        currentState = SyncManagerTransferStateIdle;
+        shouldResync = resyncRequested;
+        resyncRequested = NO;
+    }
+
     [[NSNotificationCenter defaultCenter] postNotificationName:@"SyncComplete" object:nil];
+    [[NSNotificationCenter defaultCenter] postNotificationName:@"SyncDone" object:nil];
     [[StatusViewController instance] hide];
+
+    // Coalesced follow-up pass: pushes any edits made while this sync ran, so
+    // mid-sync changes are never silently stranded.
+    if (shouldResync) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [self sync];
+        });
+    }
 }
 
 - (bool)hasLocalChanges {
@@ -196,6 +259,14 @@ static SyncManager *gInstance = NULL;
     NSFileHandle *file = [NSFileHandle fileHandleForWritingAtPath:newEditsFilename];
 
     NSArray *editActions = AllLocalEditActions();
+
+    // Capture the edit actions we are about to push. After a successful upload
+    // we delete exactly these; anything created afterwards (mid-sync) is not in
+    // this list and survives. Fetched objects always have permanent objectIDs.
+    [pushedEditActionIDs removeAllObjects];
+    for (LocalEditAction *capturedAction in editActions) {
+        [pushedEditActionIDs addObject:[capturedAction objectID]];
+    }
 
     // There are some assumptions here that there can't exist two
     // LocalEditActions for the same resolved node.  This should hold
@@ -301,6 +372,15 @@ static SyncManager *gInstance = NULL;
         [file writeData:[[NSString stringWithFormat:@"** Note ID: %@\n", note.noteId] dataUsingEncoding:NSUTF8StringEncoding]];
     }
 
+    // Capture the locally-modified notes we are pushing (including tombstones
+    // marked removed), so only these are deleted after the upload succeeds.
+    [pushedNoteIDs removeAllObjects];
+    for (Note *capturedNote in AllNotes()) {
+        if ([capturedNote.locallyModified boolValue]) {
+            [pushedNoteIDs addObject:[capturedNote objectID]];
+        }
+    }
+
     // Close the file
     [file closeFile];
 
@@ -343,15 +423,34 @@ static SyncManager *gInstance = NULL;
         [[NSFileManager defaultManager] copyItemAtPath:FileWithName(@"new-mobileorg.org") toPath:FileWithName(@"mobileorg.org") error:&e];
     }
 
-    // If there were no errors, we can safely delete the local edit actions
-    DeleteLocalEditActions();
+    // Delete ONLY the edit actions and notes we actually pushed this pass.
+    // Anything created after the upload file was built (i.e. edits made while
+    // the sync was in flight) is absent from these captured ID lists and is
+    // therefore preserved, to be pushed by the coalesced follow-up pass.
+    NSManagedObjectContext *moc = PersistenceStack.shared.moc;
+
+    for (NSManagedObjectID *oid in pushedEditActionIDs) {
+        LocalEditAction *action = (LocalEditAction*)[moc existingObjectWithID:oid error:NULL];
+        if (action) {
+            DeleteLocalEditAction(action);
+        }
+    }
 
     // Reset the note list, just in case it is viewing a note that no longer exists
     dispatch_async(dispatch_get_main_queue(), ^{
         [[[AppInstance() noteListViewController] navigationController] popToRootViewControllerAnimated:NO];
     });
-    // If there were no errors, we can safely delete the new notes
-    DeleteNotes();
+
+    for (NSManagedObjectID *oid in pushedNoteIDs) {
+        Note *note = (Note*)[moc existingObjectWithID:oid error:NULL];
+        if (note) {
+            DeleteNote(note);
+        }
+    }
+
+    [pushedEditActionIDs removeAllObjects];
+    [pushedNoteIDs removeAllObjects];
+    Save();
 
     [self syncOrgFiles];
 }
@@ -632,7 +731,9 @@ static SyncManager *gInstance = NULL;
 
 - (void)doneParsingEditsForApplication {
 
-    DeleteNotes();
+    // Only clear server-originated notes; locally-modified notes (including any
+    // created mid-sync) must survive so they are pushed on the next pass.
+    DeleteServerNotes();
 
     [[StatusViewController instance] setActionMessage:@"Changing local outlines"];
 

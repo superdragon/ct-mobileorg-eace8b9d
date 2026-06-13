@@ -23,6 +23,7 @@
 #import <Foundation/Foundation.h>
 
 @class Node;
+@class Note;
 @class LocalEditAction;
 @class FileChecksum;
 
@@ -81,5 +82,13 @@ int CountNotes(void);
 int CountLocalNotes(void);
 
 void DeleteNotes(void);
+
+// Delete a single Note. Used to remove only the notes that were actually
+// pushed during a sync, so notes created mid-sync are preserved.
+void DeleteNote(Note *note);
+
+// Delete only server-originated notes (locallyModified == 0). Used when
+// re-applying parsed edits so that local mid-sync captures survive.
+void DeleteServerNotes(void);
 
 bool LocalNoteWithModifications(NSString *noteId);
