@@ -38,6 +38,10 @@
 #import "SearchController.h"
 #import "MobileOrg-Swift.h"
 
+NSString *const SyncCompleteNotification = @"SyncComplete";
+NSString *const SyncFailedNotification    = @"SyncFailed";
+NSString *const SyncStartedNotification    = @"SyncStarted";
+
 
 @interface SyncManager(private)
 - (TransferManager*)transferManager;
@@ -58,6 +62,9 @@
 - (void)doneProcessingOrgFile;
 - (void)applyEdits;
 - (void)doneApplyingEdits;
+- (void)resetToIdleState;
+- (void)finishSyncSuccessfully;
+- (void)abortWithError:(NSString*)errorMessage;
 @end
 
 // Singleton instance
@@ -88,6 +95,9 @@ static SyncManager *gInstance = NULL;
         editsFileParser = [EditsFileParser new];
         [editsFileParser setDelegate:self];
         changedEditsFile = false;
+        pendingSyncRequested = false;
+        localChangesUploaded = false;
+        currentState = SyncManagerTransferStateIdle;
     }
     return self;
 }
@@ -114,14 +124,86 @@ static SyncManager *gInstance = NULL;
 // - Apply edits
 //
 - (void)sync {
+    // Guard against concurrent sync: if already syncing, queue a follow-up sync
+    if (currentState != SyncManagerTransferStateIdle) {
+        pendingSyncRequested = true;
+        return;
+    }
+
+    // Reset transient sync state
+    changedEditsFile = false;
+    localChangesUploaded = false;
+    pendingSyncRequested = false;
+    [downloadedFiles removeAllObjects];
+    [checksumParser reset];
+    [editsFileParser reset];
+
+    currentState = SyncManagerTransferStateSyncing; // Mark as "started" before any transfer
+
+    [[NSNotificationCenter defaultCenter] postNotificationName:SyncStartedNotification object:nil];
     [[StatusViewController instance] show];
 
     [self syncLocalChanges];
 }
 
+- (bool)isSyncing {
+    return currentState != SyncManagerTransferStateIdle;
+}
+
 - (void)abort {
     [[self transferManager] abort];
+    [self resetToIdleState];
     [[StatusViewController instance] hide];
+
+    [[NSNotificationCenter defaultCenter] postNotificationName:SyncFailedNotification object:nil];
+}
+
+- (void)abortWithError:(NSString*)errorMessage {
+    [[self transferManager] abort];
+    [self resetToIdleState];
+    [[StatusViewController instance] showError:errorMessage];
+
+    [[NSNotificationCenter defaultCenter] postNotificationName:SyncFailedNotification object:nil];
+}
+
+- (void)resetToIdleState {
+    currentState = SyncManagerTransferStateIdle;
+    changedEditsFile = false;
+    [downloadedFiles removeAllObjects];
+}
+
+- (void)finishSyncSuccessfully {
+    // Only delete local edits after the full sync cycle succeeds.
+    // This ensures that if sync fails partway (e.g., org file download fails),
+    // local edits are preserved and can be retried on the next sync.
+    //
+    // Notes are handled separately: doneParsingEditsForApplication already
+    // replaces notes from the merged mobileorg.org file during applyEdits.
+    // We must NOT call DeleteNotes() here, because applyEdits may have
+    // recreated notes from mobileorg.org that we want to keep.
+    if (localChangesUploaded) {
+        DeleteLocalEditActions();
+
+        // Reset the note list, in case it is viewing a note that no longer exists
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [[[AppInstance() noteListViewController] navigationController] popToRootViewControllerAnimated:NO];
+        });
+    }
+
+    [self resetToIdleState];
+
+    // Check if a sync was requested while we were busy
+    bool shouldResync = pendingSyncRequested;
+    pendingSyncRequested = false;
+
+    [[NSNotificationCenter defaultCenter] postNotificationName:SyncCompleteNotification object:nil];
+
+    if (shouldResync) {
+        // Defer the re-sync slightly to let UI update
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [self sync];
+        });
+    }
 }
 
 - (void)syncDone {
@@ -137,7 +219,7 @@ static SyncManager *gInstance = NULL;
         [[AppInstance() searchController] reset];
     });
 
-    [[NSNotificationCenter defaultCenter] postNotificationName:@"SyncComplete" object:nil];
+    [self finishSyncSuccessfully];
     [[StatusViewController instance] hide];
 }
 
@@ -334,6 +416,11 @@ static SyncManager *gInstance = NULL;
     // ignore the checksum value and redownload it
     changedEditsFile = true;
 
+    // Mark that local changes were successfully uploaded. The actual deletion of
+    // LocalEditActions and Notes is deferred to finishSyncSuccessfully, so that if
+    // the remaining sync steps fail, local edits are preserved for retry.
+    localChangesUploaded = true;
+
     // Instead of redownloading the mobileorg.org file we just uploaded, pretend we did
     if ([[NSFileManager defaultManager] fileExistsAtPath:FileWithName(@"new-mobileorg.org")]) {
         NSError *e = nil;
@@ -342,16 +429,6 @@ static SyncManager *gInstance = NULL;
         }
         [[NSFileManager defaultManager] copyItemAtPath:FileWithName(@"new-mobileorg.org") toPath:FileWithName(@"mobileorg.org") error:&e];
     }
-
-    // If there were no errors, we can safely delete the local edit actions
-    DeleteLocalEditActions();
-
-    // Reset the note list, just in case it is viewing a note that no longer exists
-    dispatch_async(dispatch_get_main_queue(), ^{
-        [[[AppInstance() noteListViewController] navigationController] popToRootViewControllerAnimated:NO];
-    });
-    // If there were no errors, we can safely delete the new notes
-    DeleteNotes();
 
     [self syncOrgFiles];
 }
@@ -745,6 +822,7 @@ static SyncManager *gInstance = NULL;
             break;
         }
         case SyncManagerTransferStateIdle:
+        case SyncManagerTransferStateSyncing:
           break;
     }
 }
@@ -827,6 +905,7 @@ static SyncManager *gInstance = NULL;
 
             break;
       case SyncManagerTransferStateIdle:
+      case SyncManagerTransferStateSyncing:
         break;
     }
 }

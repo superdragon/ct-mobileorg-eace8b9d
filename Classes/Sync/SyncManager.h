@@ -27,6 +27,13 @@
 @class OrgFileParser;
 @class EditsFileParser;
 
+// Notification posted when sync completes successfully
+extern NSString *const SyncCompleteNotification;
+// Notification posted when sync fails or is aborted
+extern NSString *const SyncFailedNotification;
+// Notification posted when sync starts
+extern NSString *const SyncStartedNotification;
+
 typedef enum {
     SyncManagerTransferStateIdle,
     SyncManagerTransferStateDownloadingEditsFile,
@@ -34,6 +41,7 @@ typedef enum {
     SyncManagerTransferStateUploadingLocalChanges,
     SyncManagerTransferStateDownloadingChecksums,
     SyncManagerTransferStateDownloadingOrgFiles,
+    SyncManagerTransferStateSyncing,  // Generic "sync started" marker before specific state is set
 } SyncManagerTransferState;
 
 @interface SyncManager : NSObject <TransferManagerDelegate> {
@@ -51,12 +59,15 @@ typedef enum {
     int progressCurrent;
 
     bool changedEditsFile;
+    bool pendingSyncRequested;
+    bool localChangesUploaded;
 }
 
 @property (nonatomic, copy) NSString *transferState;
 @property (nonatomic, copy) NSString *transferFilename;
 @property (nonatomic) int progressTotal;
 @property (nonatomic) int progressCurrent;
+@property (nonatomic, readonly) bool isSyncing;
 
 + (SyncManager*)instance;
 - (void)sync;

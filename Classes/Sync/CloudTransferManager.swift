@@ -93,6 +93,10 @@ final class CloudTransferManager: NSObject {
     }
 
     @objc private func askCloudStorageToSynchronizeDocuments() {
+        // Don't trigger iCloud file sync while the MobileOrg sync pipeline is active.
+        // Concurrent file operations on the same files can cause data corruption or
+        // stale reads. The next manual sync will pick up any iCloud changes.
+        guard let syncManager = SyncManager.instance(), !syncManager.isSyncing else { return }
         guard let documentURL = self.containerURL else { return }
         self.cloudSynchronizationQueue.async {
             do {
@@ -243,5 +247,9 @@ extension CloudTransferManager {
     @objc func pause() { self.paused = true }
     @objc func busy() -> Bool { return (transfers.count > 0 || active) }
     @objc func queueSize() -> Int { return self.transfers.count }
-    @objc func abort() { self.transfers.removeAll() }
+    @objc func abort() {
+        self.transfers.removeAll()
+        self.active = false
+        self.activeTransfer = nil
+    }
 }

@@ -25,34 +25,47 @@ import Foundation
 import UIKit
 
 class SettingsController: UITableViewController {
-  
+
   @IBOutlet weak var appBadgeSwitch: UISwitch!
   @IBOutlet weak var autoCaptureSwitch: UISwitch!
   @IBOutlet weak var encryptionTextField: UITextField!
   @IBOutlet weak var versionLabel: UILabel!
   @IBOutlet weak var lastSyncLabel: UILabel!
   @IBOutlet weak var syncDetailLabel: UILabel!
-  
+
+  private var lastSyncFailed = false
+
   override func viewDidLoad() {
     super.viewDidLoad()
-    
+
     if(Settings.instance().appBadgeMode == AppBadgeModeTotal) {
       appBadgeSwitch.setOn(true, animated: false)
     }
     if(Settings.instance().launchTab == LaunchTabCapture) {
       autoCaptureSwitch.setOn(true, animated: false)
     }
-    
+
     self.versionLabel.text = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
-    
+
     NotificationCenter.default.addObserver(
       self,
       selector: #selector(onSyncComplete),
       name: NSNotification.Name(rawValue: "SyncComplete"),
       object: nil)
-    
+
+    NotificationCenter.default.addObserver(
+      self,
+      selector: #selector(onSyncFailed),
+      name: NSNotification.Name(rawValue: "SyncFailed"),
+      object: nil)
+
+    NotificationCenter.default.addObserver(
+      self,
+      selector: #selector(onSyncStarted),
+      name: NSNotification.Name(rawValue: "SyncStarted"),
+      object: nil)
   }
-  
+
   override func viewWillAppear(_ animated: Bool) {
     super.viewWillAppear(animated)
 
@@ -62,14 +75,8 @@ class SettingsController: UITableViewController {
     case ServerModeICloud: self.syncDetailLabel.text = "iCloud"
     default: fatalError("Unexpected server mode: \(Settings.instance().serverMode)")
     }
-    
-    if let lastSync = Settings.instance().lastSync {
-      let formatter = DateFormatter()
-      formatter.dateFormat = "YYYY-MM-dd EEE HH:mm"
-      self.lastSyncLabel.text = formatter.string(from: lastSync)
-    } else {
-      self.lastSyncLabel.text = "Not yet synced"
-    }
+
+    updateLastSyncDisplay()
 
     if let password = Settings.instance().encryptionPassword {
       self.encryptionTextField.text = password
@@ -83,9 +90,37 @@ class SettingsController: UITableViewController {
     super.didReceiveMemoryWarning()
     // Dispose of any resources that can be recreated.
   }
-  
+
+  private func updateLastSyncDisplay() {
+    if lastSyncFailed {
+      self.lastSyncLabel.text = "Last sync failed"
+      self.lastSyncLabel.textColor = .mo_red
+    } else if let lastSync = Settings.instance().lastSync {
+      let formatter = DateFormatter()
+      formatter.dateFormat = "YYYY-MM-dd EEE HH:mm"
+      self.lastSyncLabel.text = formatter.string(from: lastSync)
+      self.lastSyncLabel.textColor = .mo_lightGrayColor
+    } else {
+      self.lastSyncLabel.text = "Not yet synced"
+      self.lastSyncLabel.textColor = .mo_lightGrayColor
+    }
+  }
+
   @objc func onSyncComplete() {
     Settings.instance().lastSync = Date()
+    lastSyncFailed = false
+    updateLastSyncDisplay()
+  }
+
+  @objc func onSyncFailed() {
+    lastSyncFailed = true
+    updateLastSyncDisplay()
+  }
+
+  @objc func onSyncStarted() {
+    lastSyncFailed = false
+    self.lastSyncLabel.text = "Syncing..."
+    self.lastSyncLabel.textColor = .mo_lightGrayColor
   }
   
   @IBAction func appBadgeToggle(sender: AnyObject) {

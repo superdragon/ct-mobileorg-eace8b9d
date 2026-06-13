@@ -41,6 +41,8 @@
 - (bool)isTopmostOutline;
 - (void)onSync;
 - (void)onSyncComplete;
+- (void)onSyncStarted;
+- (void)onSyncFailed;
 - (void)clearHelpWindows;
 - (void)updateHelpWindows;
 @end
@@ -96,6 +98,11 @@
 
 // Kick off a sync
 - (void)onSync {
+    // Prevent concurrent syncs
+    if ([[SyncManager instance] isSyncing]) {
+        return;
+    }
+
     if ([self.nodes count] > 0) {
         [[self tableView] scrollToRowAtIndexPath:[NSIndexPath indexPathForRow:0 inSection:0] atScrollPosition:UITableViewScrollPositionTop animated:NO];
     }
@@ -106,6 +113,24 @@
 - (void)onSyncComplete {
     [self setRoot:RootNode()];
     [self refreshData];
+    // Re-enable sync button after successful sync
+    if (hasConnectivity && [[Settings instance] isConfiguredProperly]) {
+        syncButton.enabled = YES;
+    }
+}
+
+- (void)onSyncStarted {
+    // Disable sync button while sync is in progress
+    syncButton.enabled = NO;
+}
+
+- (void)onSyncFailed {
+    // Re-enable sync button after failed sync so the user can retry
+    [self setRoot:RootNode()];
+    [self refreshData];
+    if (hasConnectivity && [[Settings instance] isConfiguredProperly]) {
+        syncButton.enabled = YES;
+    }
 }
 
 - (void)goHome {
@@ -184,11 +209,15 @@
         int numLocalEdits = CountLocalEditActions();
         if (numLocalEdits > 0) {
             self.navigationController.tabBarItem.badgeValue = [[NSNumber numberWithInt:numLocalEdits] stringValue];
-            self.navigationItem.leftBarButtonItem.enabled = YES;
+            if (![[SyncManager instance] isSyncing]) {
+                self.navigationItem.leftBarButtonItem.enabled = YES;
+            }
         } else {
             dispatch_async(dispatch_get_main_queue(), ^{
                 self.navigationController.tabBarItem.badgeValue = nil;
-                self.navigationItem.leftBarButtonItem.enabled = NO;
+                if (![[SyncManager instance] isSyncing]) {
+                    self.navigationItem.leftBarButtonItem.enabled = NO;
+                }
             });
         }
 
@@ -237,7 +266,7 @@
 - (void)setHasConnectivity:(bool)flag {
     hasConnectivity = flag;
 
-    if (hasConnectivity && [[Settings instance] isConfiguredProperly]) {
+    if (hasConnectivity && [[Settings instance] isConfiguredProperly] && ![[SyncManager instance] isSyncing]) {
         syncButton.enabled = YES;
     } else {
         syncButton.enabled = NO;
@@ -363,6 +392,16 @@
                                                      name:@"SyncComplete"
                                                    object:nil];
 
+        [[NSNotificationCenter defaultCenter] addObserver:self
+                                                 selector:@selector(onSyncStarted)
+                                                     name:@"SyncStarted"
+                                                   object:nil];
+
+        [[NSNotificationCenter defaultCenter] addObserver:self
+                                                 selector:@selector(onSyncFailed)
+                                                     name:@"SyncFailed"
+                                                   object:nil];
+
         pressSyncView = [[UIImageView alloc] initWithImage:[UIImage imageNamed:@"press-sync.png"]];
         pleaseConfigureView = [[UIImageView alloc] initWithImage:[UIImage imageNamed:@"please-configure.png"]];
         offlineCantSyncView = [[UIImageView alloc] initWithImage:[UIImage imageNamed:@"cant-sync-offline.png"]];
@@ -396,7 +435,7 @@
                                                      name:UIDeviceOrientationDidChangeNotification object:nil];
 
         // Enable/disable sync button if appropriate
-        if (hasConnectivity && [[Settings instance] isConfiguredProperly]) {
+        if (hasConnectivity && [[Settings instance] isConfiguredProperly] && ![[SyncManager instance] isSyncing]) {
             syncButton.enabled = YES;
         } else {
             syncButton.enabled = NO;
@@ -506,6 +545,12 @@
     if ([self isTopmostOutline]) {
         [[NSNotificationCenter defaultCenter] removeObserver:self
                                                         name:@"SyncComplete"
+                                                      object:nil];
+        [[NSNotificationCenter defaultCenter] removeObserver:self
+                                                        name:@"SyncStarted"
+                                                      object:nil];
+        [[NSNotificationCenter defaultCenter] removeObserver:self
+                                                        name:@"SyncFailed"
                                                       object:nil];
     }
 }

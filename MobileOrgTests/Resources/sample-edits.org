@@ -1,0 +1,22 @@
+* F(edit:todo) [[id:abc123][My Task]]
+** Old value
+TODO
+** New value
+DONE
+** End of edit
+* F(edit:heading) [[id:def456][Old Heading]]
+** Old value
+Old Heading
+** New value
+New Heading
+** End of edit
+* F(edit:tags) [[id:ghi789][Tagged Item]]
+** Old value
+:old:
+** New value
+:old:new:
+** End of edit
+* Flag entry
+[2026-06-13 Fri 10:30]
+This is a captured note
+** Note ID: note-uuid-1234

@@ -43,5 +43,6 @@
 + (StatusViewController*)instance;
 - (void)show;
 - (void)hide;
+- (void)showError:(NSString*)errorMessage;
 
 @end

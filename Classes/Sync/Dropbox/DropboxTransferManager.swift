@@ -45,6 +45,8 @@ import SwiftyDropbox
 
   func abort() {
     transfers.removeAll()
+    active = false
+    activeTransfer = nil
   }
 
   // Workaround to suffice to TransferManager protocol

@@ -52,6 +52,25 @@ static StatusViewController *gInstance = NULL;
     });
 }
 
+- (void)showError:(NSString*)errorMessage {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [self setActivityMessage:@"Sync failed"];
+        [self setActionMessage:errorMessage];
+        self.progressBar.hidden = YES;
+
+        // Ensure the status view is visible
+        if (![[self view] superview]) {
+            [[AppInstance() window] addSubview:self.view];
+            [[AppInstance() window] bringSubviewToFront:self.view];
+        }
+
+        // Auto-hide after a delay so the user can read the error
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(3.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            [self hide];
+        });
+    });
+}
+
 - (void)handleRotate {
     if ([[UIDevice currentDevice] orientation] == lastOrientation) {
         return;

@@ -8,6 +8,7 @@
 #import "SyncManager.h"
 #import "Note.h"
 #import "Node.h"
+#import "LocalEditAction.h"
 
 #import "Settings.h"
 #import "DataUtils.h"
@@ -17,3 +18,5 @@
 #import "SessionManager.h"
 #import "MobileOrgAppDelegate.h"
 #import "OutlineState.h"
+#import "EditsFileParser.h"
+#import "ChecksumFileParser.h"

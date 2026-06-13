@@ -166,6 +166,16 @@ class SyncSettingsController: UITableViewController {
   }
   
     override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
+        // Prevent server mode changes while sync is in progress
+        if indexPath.section == 0 && SyncManager.instance().isSyncing {
+            let alert = UIAlertController(title: "Sync in progress",
+                                          message: "Please wait for the current sync to finish before changing the server mode.",
+                                          preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: "OK", style: .cancel))
+            self.present(alert, animated: true)
+            return
+        }
+
         if indexPath.section == 0 { // server mode
             Settings.instance().serverMode = {
                 switch indexPath.row {
